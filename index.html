@@ -1,0 +1,2004 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>配件盘点工具</title>
+
+    <!-- 外部库 CDN -->
+    <!-- SheetJS - Excel文件读取 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js">
+    </script>
+    <!-- html5-qrcode - 二维码扫描 -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js">
+    </script>
+
+    <style>
+        :root {
+            --primary: #1a73e8;
+            --primary-dark: #1557b0;
+            --success: #0d904f;
+            --success-light: #e6f4ea;
+            --danger: #d93025;
+            --danger-light: #fce8e6;
+            --warning: #e6a817;
+            --warning-light: #fef7e0;
+            --bg: #f5f6f8;
+            --card: #ffffff;
+            --text: #202124;
+            --text-secondary: #5f6368;
+            --border: #e0e0e0;
+            --shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.12);
+            --radius: 14px;
+            --radius-sm: 10px;
+            --font-size-base: 15px;
+            --font-size-sm: 13px;
+            --font-size-xs: 11px;
+            --font-size-lg: 18px;
+            --font-size-xl: 22px;
+            --safe-bottom: env(safe-area-inset-bottom, 16px);
+            --transition: 0.2s ease;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            min-height: -webkit-fill-available;
+            padding-bottom: calc(80px + var(--safe-bottom));
+            -webkit-tap-highlight-color: transparent;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            line-height: 1.5;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* ========== 顶部导航栏 ========== */
+        .app-header {
+            background: var(--card);
+            padding: 12px 16px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: var(--shadow);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            border-bottom: 1px solid var(--border);
+        }
+        .app-header .logo-area {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .app-header .logo-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #1a73e8, #4a9af5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            color: #fff;
+            flex-shrink: 0;
+        }
+        .app-header h1 {
+            font-size: var(--font-size-lg);
+            font-weight: 700;
+            letter-spacing: -0.3px;
+            white-space: nowrap;
+            color: var(--text);
+        }
+        .app-header .header-actions {
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .icon-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: 1px solid var(--border);
+            background: var(--card);
+            cursor: pointer;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all var(--transition);
+            color: var(--text-secondary);
+            position: relative;
+        }
+        .icon-btn:active {
+            background: #e8eaed;
+            transform: scale(0.94);
+        }
+        .icon-btn.has-badge::after {
+            content: '';
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--danger);
+            position: absolute;
+            top: 6px;
+            right: 6px;
+        }
+
+        /* ========== 主内容区 ========== */
+        .main-content {
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        /* ========== 卡片 ========== */
+        .card {
+            background: var(--card);
+            border-radius: var(--radius);
+            padding: 16px;
+            box-shadow: var(--shadow);
+            border: 1px solid transparent;
+            transition: all var(--transition);
+        }
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            gap: 8px;
+        }
+        .card-title {
+            font-size: var(--font-size-base);
+            font-weight: 600;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .card-title .emoji {
+            font-size: 20px;
+        }
+        .card-subtitle {
+            font-size: var(--font-size-xs);
+            color: var(--text-secondary);
+        }
+
+        /* ========== 上传区域 ========== */
+        .upload-zone {
+            border: 2px dashed #c5cae9;
+            border-radius: var(--radius-sm);
+            padding: 22px 16px;
+            text-align: center;
+            cursor: pointer;
+            transition: all var(--transition);
+            background: #fafbfd;
+            position: relative;
+            overflow: hidden;
+        }
+        .upload-zone:active {
+            border-color: var(--primary);
+            background: #eef3fb;
+            transform: scale(0.98);
+        }
+        .upload-zone.has-file {
+            border-color: var(--success);
+            border-style: solid;
+            background: var(--success-light);
+        }
+        .upload-zone .upload-icon {
+            font-size: 40px;
+            display: block;
+            margin-bottom: 6px;
+        }
+        .upload-zone .upload-text {
+            font-size: var(--font-size-sm);
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+        .upload-zone .upload-hint {
+            font-size: var(--font-size-xs);
+            color: #999;
+            margin-top: 2px;
+        }
+        .upload-zone input[type="file"] {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            cursor: pointer;
+            z-index: 2;
+        }
+        .file-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+            padding: 8px 12px;
+            background: #fff;
+            border-radius: 8px;
+            font-size: var(--font-size-sm);
+            font-weight: 500;
+            color: var(--success);
+        }
+        .file-info .remove-file {
+            margin-left: auto;
+            background: none;
+            border: none;
+            color: var(--danger);
+            cursor: pointer;
+            font-size: 16px;
+            padding: 4px 8px;
+            border-radius: 4px;
+        }
+
+        /* ========== 统计卡片 ========== */
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+        .stat-item {
+            background: var(--card);
+            border-radius: var(--radius-sm);
+            padding: 14px 10px;
+            text-align: center;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+        }
+        .stat-value {
+            font-size: 28px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            line-height: 1;
+        }
+        .stat-label {
+            font-size: var(--font-size-xs);
+            color: var(--text-secondary);
+            margin-top: 4px;
+            font-weight: 500;
+        }
+        .stat-value.total {
+            color: var(--primary);
+        }
+        .stat-value.passed {
+            color: var(--success);
+        }
+        .stat-value.remaining {
+            color: var(--warning);
+        }
+
+        /* ========== 按钮 ========== */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            border: none;
+            border-radius: 25px;
+            padding: 13px 22px;
+            font-size: var(--font-size-base);
+            font-weight: 600;
+            cursor: pointer;
+            transition: all var(--transition);
+            white-space: nowrap;
+            letter-spacing: 0.2px;
+            min-height: 46px;
+            position: relative;
+            overflow: hidden;
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+        .btn-primary {
+            background: var(--primary);
+            color: #fff;
+            box-shadow: 0 4px 14px rgba(26, 115, 232, 0.3);
+        }
+        .btn-primary:active {
+            background: var(--primary-dark);
+            box-shadow: 0 2px 8px rgba(26, 115, 232, 0.25);
+        }
+        .btn-success {
+            background: var(--success);
+            color: #fff;
+            box-shadow: 0 4px 14px rgba(13, 144, 79, 0.3);
+        }
+        .btn-outline {
+            background: #fff;
+            color: var(--primary);
+            border: 1.5px solid var(--primary);
+        }
+        .btn-outline:active {
+            background: #eef3fb;
+        }
+        .btn-sm {
+            padding: 8px 14px;
+            font-size: var(--font-size-sm);
+            min-height: 34px;
+            border-radius: 20px;
+        }
+        .btn-block {
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            pointer-events: none;
+            filter: grayscale(20%);
+        }
+        .btn .btn-emoji {
+            font-size: 20px;
+        }
+
+        /* ========== 扫描按钮大圆 ========== */
+        .scan-fab-container {
+            display: flex;
+            justify-content: center;
+            padding: 8px 0;
+        }
+        .scan-fab {
+            width: 90px;
+            height: 90px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #1a73e8, #4a9af5);
+            color: #fff;
+            border: none;
+            font-size: 36px;
+            cursor: pointer;
+            box-shadow: 0 8px 28px rgba(26, 115, 232, 0.4);
+            transition: all var(--transition);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            z-index: 10;
+        }
+        .scan-fab:active {
+            transform: scale(0.9);
+            box-shadow: 0 4px 16px rgba(26, 115, 232, 0.35);
+        }
+        .scan-fab.scanning {
+            background: linear-gradient(135deg, #d93025, #f06050);
+            box-shadow: 0 8px 28px rgba(217, 48, 37, 0.4);
+            animation: pulse-scan 1.5s ease-in-out infinite;
+        }
+        @keyframes pulse-scan {
+            0%,
+            100% {
+                box-shadow: 0 8px 28px rgba(217, 48, 37, 0.4);
+            }
+            50% {
+                box-shadow: 0 8px 40px rgba(217, 48, 37, 0.7), 0 0 0 20px rgba(217, 48, 37, 0.08);
+            }
+        }
+        .scan-fab-label {
+            text-align: center;
+            font-size: var(--font-size-xs);
+            color: var(--text-secondary);
+            margin-top: 4px;
+            font-weight: 500;
+        }
+
+        /* ========== 扫描器模态框 ========== */
+        .scanner-modal {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: #000;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .scanner-modal.active {
+            display: flex;
+        }
+        .scanner-close {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            z-index: 10001;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: #fff;
+            font-size: 22px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            transition: all var(--transition);
+        }
+        .scanner-close:active {
+            background: rgba(255, 255, 255, 0.4);
+            transform: scale(0.9);
+        }
+        #qr-reader {
+            width: 100%;
+            max-width: 100%;
+            height: 100%;
+        }
+        #qr-reader video {
+            object-fit: cover;
+            width: 100%;
+            height: 100%;
+        }
+        .scanner-hint {
+            position: absolute;
+            bottom: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #fff;
+            font-size: var(--font-size-sm);
+            background: rgba(0, 0, 0, 0.6);
+            padding: 10px 20px;
+            border-radius: 20px;
+            z-index: 10001;
+            text-align: center;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            pointer-events: none;
+            letter-spacing: 0.5px;
+        }
+        .scanner-overlay-frame {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 240px;
+            height: 240px;
+            border: 3px solid rgba(255, 255, 255, 0.9);
+            border-radius: 18px;
+            z-index: 10000;
+            pointer-events: none;
+            box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.45);
+        }
+        .scanner-overlay-frame::before {
+            content: '';
+            position: absolute;
+            top: -3px;
+            left: 20px;
+            width: 30px;
+            height: 30px;
+            border-top: 4px solid #4af;
+            border-left: 4px solid #4af;
+            border-radius: 4px 0 0 0;
+        }
+        .scanner-overlay-frame::after {
+            content: '';
+            position: absolute;
+            top: -3px;
+            right: 20px;
+            width: 30px;
+            height: 30px;
+            border-top: 4px solid #4af;
+            border-right: 4px solid #4af;
+            border-radius: 0 4px 0 0;
+        }
+        .scanner-overlay-frame .corner-bl {
+            position: absolute;
+            bottom: -3px;
+            left: 20px;
+            width: 30px;
+            height: 30px;
+            border-bottom: 4px solid #4af;
+            border-left: 4px solid #4af;
+            border-radius: 0 0 0 4px;
+        }
+        .scanner-overlay-frame .corner-br {
+            position: absolute;
+            bottom: -3px;
+            right: 20px;
+            width: 30px;
+            height: 30px;
+            border-bottom: 4px solid #4af;
+            border-right: 4px solid #4af;
+            border-radius: 0 0 4px 0;
+        }
+
+        /* ========== 手动输入区域 ========== */
+        .manual-input-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .manual-input-row input {
+            flex: 1;
+            min-width: 150px;
+            border: 1.5px solid var(--border);
+            border-radius: 20px;
+            padding: 10px 16px;
+            font-size: var(--font-size-base);
+            outline: none;
+            transition: all var(--transition);
+            background: #fafbfd;
+            color: var(--text);
+            -webkit-appearance: none;
+        }
+        .manual-input-row input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.1);
+            background: #fff;
+        }
+
+        /* ========== 结果提示 ========== */
+        .result-toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10002;
+            padding: 14px 24px;
+            border-radius: 25px;
+            font-weight: 600;
+            font-size: var(--font-size-sm);
+            letter-spacing: 0.3px;
+            pointer-events: none;
+            opacity: 0;
+            transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+            white-space: nowrap;
+            box-shadow: var(--shadow-lg);
+            text-align: center;
+            max-width: 90vw;
+        }
+        .result-toast.show {
+            opacity: 1;
+            top: 28px;
+        }
+        .result-toast.success {
+            background: #0d904f;
+            color: #fff;
+        }
+        .result-toast.error {
+            background: #d93025;
+            color: #fff;
+        }
+        .result-toast.info {
+            background: #1a73e8;
+            color: #fff;
+        }
+
+        /* ========== 表格容器 ========== */
+        .table-container {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            max-height: 350px;
+            overflow-y: auto;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: #fff;
+            position: relative;
+        }
+        .table-container table {
+            border-collapse: collapse;
+            min-width: 700px;
+            width: max-content;
+            font-size: var(--font-size-xs);
+        }
+        .table-container th,
+        .table-container td {
+            padding: 8px 6px;
+            border-bottom: 1px solid #eee;
+            text-align: center;
+            white-space: nowrap;
+            min-width: 40px;
+        }
+        .table-container th {
+            background: #f8f9fb;
+            font-weight: 600;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            color: var(--text);
+            font-size: var(--font-size-xs);
+            letter-spacing: 0.2px;
+        }
+        .table-container td.col-b,
+        .table-container th.col-b {
+            background: #fffde7;
+            font-weight: 600;
+        }
+        .table-container td.col-g,
+        .table-container th.col-g {
+            background: #e8f5e9;
+            font-weight: 500;
+        }
+        .table-container td.col-n,
+        .table-container th.col-n {
+            background: #e3f2fd;
+            font-weight: 500;
+        }
+        .table-container td.col-t {
+            font-weight: 700;
+            min-width: 50px;
+        }
+        .table-container .row-passed {
+            background: #e6f4ea !important;
+        }
+        .table-container .row-passed td {
+            background: #e6f4ea !important;
+            border-bottom-color: #c8e6c9;
+        }
+        .table-container .badge-pass {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            background: #0d904f;
+            color: #fff;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+        .table-container .badge-pending {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            background: #e0e0e0;
+            color: #666;
+            font-size: 11px;
+            font-weight: 500;
+        }
+        .no-data {
+            text-align: center;
+            padding: 30px;
+            color: #999;
+            font-size: var(--font-size-sm);
+        }
+
+        /* ========== 扫描日志 ========== */
+        .log-list {
+            list-style: none;
+            max-height: 200px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            font-size: var(--font-size-xs);
+        }
+        .log-list li {
+            padding: 8px 10px;
+            border-bottom: 1px solid #f0f0f0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .log-list li .log-time {
+            color: #999;
+            font-size: 10px;
+            white-space: nowrap;
+        }
+        .log-list li .log-detail {
+            flex: 1;
+            min-width: 120px;
+            word-break: break-all;
+        }
+        .log-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .log-dot.ok {
+            background: var(--success);
+        }
+        .log-dot.fail {
+            background: var(--danger);
+        }
+
+        /* ========== Toast通用 ========== */
+        .toast-global {
+            position: fixed;
+            bottom: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10003;
+            background: #333;
+            color: #fff;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: var(--font-size-sm);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+            white-space: nowrap;
+            letter-spacing: 0.3px;
+        }
+        .toast-global.show {
+            opacity: 1;
+        }
+
+        /* ========== 底部工具栏 ========== */
+        .bottom-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: var(--card);
+            border-top: 1px solid var(--border);
+            padding: 10px 14px calc(10px + var(--safe-bottom));
+            display: flex;
+            gap: 8px;
+            z-index: 90;
+            box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.05);
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .bottom-bar .btn {
+            flex: 1;
+            min-width: 60px;
+        }
+
+        /* ========== 响应式调整 ========== */
+        @media (min-width: 500px) {
+            .stats-row {
+                grid-template-columns: repeat(3, 1fr);
+                gap: 14px;
+            }
+            .stat-value {
+                font-size: 32px;
+            }
+            .scan-fab {
+                width: 100px;
+                height: 100px;
+                font-size: 40px;
+            }
+            .scanner-overlay-frame {
+                width: 280px;
+                height: 280px;
+            }
+        }
+        @media (max-width: 360px) {
+            .stats-row {
+                gap: 6px;
+            }
+            .stat-item {
+                padding: 10px 6px;
+            }
+            .stat-value {
+                font-size: 22px;
+            }
+            .btn {
+                padding: 10px 14px;
+                font-size: 13px;
+                min-height: 38px;
+            }
+            .scan-fab {
+                width: 72px;
+                height: 72px;
+                font-size: 28px;
+            }
+        }
+
+        /* 暗色模式提示 - 保持亮色为主 */
+        @media (prefers-color-scheme: dark) {
+            /* 保持亮色设计以确保扫码时屏幕亮度足够 */
+            body {
+                background: #f5f6f8;
+                color: #202124;
+            }
+        }
+
+        /* 隐藏html5-qrcode默认UI中不需要的元素 */
+        #qr-reader__scan_region {
+            min-height: unset !important;
+        }
+        #qr-reader__dashboard {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ==================== 顶部导航 ==================== -->
+    <header class="app-header">
+        <div class="logo-area">
+            <div class="logo-icon">📦</div>
+            <h1>配件盘点工具</h1>
+        </div>
+        <div class="header-actions">
+            <button class="icon-btn" id="btnCloudInfo" title="云端存储说明" aria-label="云端存储说明">☁️</button>
+            <button class="icon-btn" id="btnRefreshStats" title="刷新统计" aria-label="刷新统计">🔄</button>
+        </div>
+    </header>
+
+    <!-- ==================== 主内容 ==================== -->
+    <div class="main-content" id="mainContent">
+
+        <!-- 上传区域 -->
+        <div class="card" id="uploadCard">
+            <div class="card-header">
+                <span class="card-title"><span class="emoji">📋</span>盘点表格</span>
+                <span class="card-subtitle" id="uploadStatus">请上传Excel文件</span>
+            </div>
+            <div class="upload-zone" id="uploadZone">
+                <span class="upload-icon">📁</span>
+                <span class="upload-text">点击上传 Excel 表格</span>
+                <span class="upload-hint">支持 .xlsx / .xls 格式</span>
+                <input type="file" id="fileInput" accept=".xlsx,.xls">
+            </div>
+            <div class="file-info" id="fileInfo" style="display:none;">
+                ✅ <span id="fileName"></span>（<span id="rowCount"></span>行数据）
+                <button class="remove-file" id="btnRemoveFile" title="移除文件">✕</button>
+            </div>
+        </div>
+
+        <!-- 统计卡片 -->
+        <div class="stats-row" id="statsRow">
+            <div class="stat-item">
+                <div class="stat-value total" id="statTotal">0</div>
+                <div class="stat-label">📊 配件总数</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value passed" id="statPassed">0</div>
+                <div class="stat-label">✅ 已通过</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value remaining" id="statRemaining">0</div>
+                <div class="stat-label">⏳ 待盘点</div>
+            </div>
+        </div>
+
+        <!-- 扫描操作区 -->
+        <div class="card" id="scanCard">
+            <div class="card-header">
+                <span class="card-title"><span class="emoji">📷</span>二维码扫描盘点</span>
+            </div>
+            <div class="scan-fab-container">
+                <button class="scan-fab" id="btnScanFab" title="开始扫描二维码" aria-label="开始扫描">
+                    📷
+                </button>
+            </div>
+            <div class="scan-fab-label" id="scanFabLabel">点击开始扫描</div>
+
+            <!-- 手动输入备选 -->
+            <div style="margin-top:10px;">
+                <div class="card-subtitle" style="margin-bottom:6px;">✍️ 手动输入二维码内容（备选）</div>
+                <div class="manual-input-row">
+                    <input type="text" id="manualQRInput" placeholder="粘贴或输入二维码内容..."
+                    autocomplete="off">
+                    <button class="btn btn-outline btn-sm" id="btnManualSubmit">确认</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 表格预览 -->
+        <div class="card" id="tablePreviewCard">
+            <div class="card-header">
+                <span class="card-title"><span class="emoji">📝</span>表格预览</span>
+                <span class="card-subtitle">左右滑动查看全部列</span>
+            </div>
+            <div class="table-container" id="tableContainer">
+                <div class="no-data">暂无数据，请先上传Excel文件</div>
+            </div>
+            <div style="margin-top:8px;font-size:11px;color:#999;text-align:center;">
+                颜色标识：<span style="background:#fffde7;padding:2px 6px;border-radius:4px;">B列(黄色)</span>
+                <span style="background:#e8f5e9;padding:2px 6px;border-radius:4px;">G列(绿色)</span>
+                <span style="background:#e3f2fd;padding:2px 6px;border-radius:4px;">N列(蓝色)</span>
+                T列=盘点结果
+            </div>
+        </div>
+
+        <!-- 扫描日志 -->
+        <div class="card" id="logCard">
+            <div class="card-header">
+                <span class="card-title"><span class="emoji">📜</span>扫描日志</span>
+                <button class="btn btn-outline btn-sm" id="btnClearLog">清空日志</button>
+            </div>
+            <ul class="log-list" id="logList">
+                <li style="color:#999;justify-content:center;">暂无扫描记录</li>
+            </ul>
+        </div>
+
+    </div>
+
+    <!-- ==================== 扫描器模态框 ==================== -->
+    <div class="scanner-modal" id="scannerModal">
+        <button class="scanner-close" id="btnScannerClose" aria-label="关闭扫描">✕</button>
+        <div id="qr-reader"></div>
+        <div class="scanner-overlay-frame">
+            <div class="corner-bl"></div>
+            <div class="corner-br"></div>
+        </div>
+        <div class="scanner-hint" id="scannerHint">将二维码对准框内 📷</div>
+    </div>
+
+    <!-- ==================== 结果Toast ==================== -->
+    <div class="result-toast" id="resultToast"></div>
+    <div class="toast-global" id="globalToast"></div>
+
+    <!-- ==================== 底部工具栏 ==================== -->
+    <div class="bottom-bar" id="bottomBar">
+        <button class="btn btn-outline btn-sm" id="btnExport">💾 导出数据</button>
+        <button class="btn btn-outline btn-sm" id="btnImport">📥 导入数据</button>
+        <button class="btn btn-outline btn-sm" id="btnResetAll">🗑️ 重置全部</button>
+    </div>
+
+    <!-- ==================== 隐藏的文件导入input ==================== -->
+    <input type="file" id="importFileInput" accept=".json" style="display:none;">
+
+    <!-- ==================== 音效引擎（Web Audio API） ==================== -->
+    <script>
+        // ============ 音效系统 ============
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = null;
+
+        function ensureAudioCtx() {
+            if (!audioCtx) {
+                audioCtx = new AudioCtx();
+            }
+            // 恢复被浏览器挂起的音频上下文
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            return audioCtx;
+        }
+
+        function playBeep(frequency, duration, type = 'sine', vol = 0.3) {
+            try {
+                const ctx = ensureAudioCtx();
+                const now = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(frequency, now);
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + duration);
+            } catch (e) {
+                // 静默处理音频错误
+            }
+        }
+
+        function playSuccessSound() {
+            playBeep(880, 0.12, 'sine', 0.35);
+            setTimeout(() => playBeep(1100, 0.18, 'sine', 0.4), 100);
+        }
+
+        function playErrorSound() {
+            playBeep(280, 0.25, 'square', 0.25);
+        }
+
+        function playClickSound() {
+            playBeep(600, 0.06, 'sine', 0.2);
+        }
+
+        // ============ 全局状态 ============
+        const APP_STATE = {
+            tableData: [], // 表格行数据数组，每行是对象 { B, G, N, T, ...原始数据 }
+            headers: [], // 表头（列名数组）
+            fileName: '',
+            totalRows: 0,
+            passedCount: 0,
+            scanLog: [], // 扫描日志
+            isScanning: false,
+            html5QrCode: null,
+            currentScanResult: null,
+        };
+
+        // ============ DOM元素缓存 ============
+        const $ = (id) => document.getElementById(id);
+        const dom = {
+            fileInput: $('fileInput'),
+            uploadZone: $('uploadZone'),
+            uploadStatus: $('uploadStatus'),
+            fileInfo: $('fileInfo'),
+            fileName: $('fileName'),
+            rowCount: $('rowCount'),
+            btnRemoveFile: $('btnRemoveFile'),
+            statTotal: $('statTotal'),
+            statPassed: $('statPassed'),
+            statRemaining: $('statRemaining'),
+            btnScanFab: $('btnScanFab'),
+            scanFabLabel: $('scanFabLabel'),
+            scannerModal: $('scannerModal'),
+            btnScannerClose: $('btnScannerClose'),
+            qrReader: $('qr-reader'),
+            scannerHint: $('scannerHint'),
+            manualQRInput: $('manualQRInput'),
+            btnManualSubmit: $('btnManualSubmit'),
+            tableContainer: $('tableContainer'),
+            logList: $('logList'),
+            btnClearLog: $('btnClearLog'),
+            resultToast: $('resultToast'),
+            globalToast: $('globalToast'),
+            btnExport: $('btnExport'),
+            btnImport: $('btnImport'),
+            btnResetAll: $('btnResetAll'),
+            importFileInput: $('importFileInput'),
+            btnCloudInfo: $('btnCloudInfo'),
+            btnRefreshStats: $('btnRefreshStats'),
+        };
+
+        // ============ Toast提示 ============
+        let toastTimer = null;
+
+        function showResultToast(message, type = 'info') {
+            const el = dom.resultToast;
+            clearTimeout(toastTimer);
+            el.className = 'result-toast ' + type;
+            el.textContent = message;
+            // 强制回流
+            void el.offsetWidth;
+            el.classList.add('show');
+            toastTimer = setTimeout(() => {
+                el.classList.remove('show');
+            }, 2000);
+        }
+
+        function showGlobalToast(message, duration = 1800) {
+            const el = dom.globalToast;
+            el.textContent = message;
+            el.classList.add('show');
+            clearTimeout(el._timer);
+            el._timer = setTimeout(() => {
+                el.classList.remove('show');
+            }, duration);
+        }
+
+        // ============ 云端存储说明 ============
+        function showCloudInfo() {
+            const msg =
+                '☁️ 云端储存方案：\n\n' +
+                '1. 数据自动保存在浏览器本地存储(localStorage)，关闭页面后数据不丢失。\n\n' +
+                '2. 点击底部"💾 导出数据"可将数据下载为JSON文件，保存到百度网盘、阿里云盘、iCloud、OneDrive等云盘。\n\n' +
+                '3. 在其他设备使用时，从云盘下载JSON文件，点击"📥 导入数据"即可恢复盘点进度。\n\n' +
+                '4. 建议每次盘点结束后导出数据备份到云端！';
+            alert(msg);
+        }
+
+        // ============ 本地存储操作 ============
+        const STORAGE_KEY = 'parts_inventory_data_v2';
+
+        function saveToLocalStorage() {
+            try {
+                const data = {
+                    tableData: APP_STATE.tableData,
+                    headers: APP_STATE.headers,
+                    fileName: APP_STATE.fileName,
+                    totalRows: APP_STATE.totalRows,
+                    passedCount: APP_STATE.passedCount,
+                    scanLog: APP_STATE.scanLog.slice(-100), // 最多保留100条日志
+                    savedAt: new Date().toISOString(),
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+                return true;
+            } catch (e) {
+                console.warn('本地存储空间不足:', e);
+                return false;
+            }
+        }
+
+        function loadFromLocalStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return false;
+                const data = JSON.parse(raw);
+                if (!data.tableData || !Array.isArray(data.tableData) || data.tableData.length === 0) return false;
+                APP_STATE.tableData = data.tableData;
+                APP_STATE.headers = data.headers || [];
+                APP_STATE.fileName = data.fileName || '已恢复的数据';
+                APP_STATE.totalRows = data.totalRows || data.tableData.length;
+                APP_STATE.passedCount = data.passedCount || 0;
+                APP_STATE.scanLog = data.scanLog || [];
+                // 重新计算passedCount以确保准确性
+                recalcPassedCount();
+                return true;
+            } catch (e) {
+                console.warn('数据恢复失败:', e);
+                return false;
+            }
+        }
+
+        function clearLocalStorage() {
+            try {
+                localStorage.removeItem(STORAGE_KEY);
+            } catch (e) { /* ignore */ }
+        }
+
+        function recalcPassedCount() {
+            let count = 0;
+            APP_STATE.tableData.forEach(row => {
+                if (row.T && String(row.T).trim() === '通过') {
+                    count++;
+                }
+            });
+            APP_STATE.passedCount = count;
+        }
+
+        // ============ 表格数据处理 ============
+        function parseExcelFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const firstSheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[firstSheetName];
+                        const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+
+                        if (jsonData.length < 2) {
+                            reject(new Error('表格数据不足，请检查文件内容（至少需要表头+1行数据）'));
+                            return;
+                        }
+
+                        // 第一行作为表头
+                        const headers = jsonData[0].map((h, i) => {
+                            // 确保表头是字符串
+                            return String(h !== undefined && h !== null ? h : '').trim();
+                        });
+
+                        // 数据行（从第二行开始）
+                        const rows = [];
+                        for (let i = 1; i < jsonData.length; i++) {
+                            const rowData = jsonData[i];
+                            if (!rowData || rowData.every(cell => cell === '' || cell === undefined || cell ===
+                                null)) {
+                                continue; // 跳过空行
+                            }
+                            const rowObj = {};
+                            // 使用列字母作为键名，方便后续处理
+                            headers.forEach((h, colIdx) => {
+                                const colLetter = indexToColLetter(colIdx);
+                                const cellValue = rowData[colIdx] !== undefined && rowData[colIdx] !== null ?
+                                    String(rowData[colIdx]).trim() : '';
+                                rowObj[colLetter] = cellValue;
+                                // 同时用表头名存储（如果有表头名）
+                                if (h) {
+                                    rowObj[h] = cellValue;
+                                }
+                            });
+                            // 确保T列存在
+                            if (!rowObj['T'] && !rowObj['t']) {
+                                rowObj['T'] = '';
+                            }
+                            // 规范化：统一使用大写字母键
+                            rowObj._rowIndex = i - 1; // 原始行索引（0-based，数据行）
+                            rows.push(rowObj);
+                        }
+
+                        resolve({
+                            headers: headers,
+                            rows: rows,
+                            fileName: file.name,
+                        });
+                    } catch (err) {
+                        reject(new Error('文件解析失败：' + err.message));
+                    }
+                };
+                reader.onerror = function() {
+                    reject(new Error('文件读取失败，请重试'));
+                };
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        function indexToColLetter(index) {
+            let letter = '';
+            let temp = index;
+            do {
+                letter = String.fromCharCode(65 + (temp % 26)) + letter;
+                temp = Math.floor(temp / 26) - 1;
+            } while (temp >= 0);
+            return letter;
+        }
+
+        function colLetterToIndex(letter) {
+            letter = letter.toUpperCase();
+            let index = 0;
+            for (let i = 0; i < letter.length; i++) {
+                index = index * 26 + (letter.charCodeAt(i) - 64);
+            }
+            return index - 1; // 0-based
+        }
+
+        // ============ 二维码分析 ============
+        function analyzeQRCode(qrText) {
+            if (!qrText || qrText.length < 20) {
+                return {
+                    success: false,
+                    error: '二维码内容过短（至少需要20位字符），无法进行分析。当前长度：' + (qrText ? qrText.length : 0),
+                    searchB: '',
+                    searchG: '',
+                    searchN: '',
+                };
+            }
+
+            // 第6位至第12位（索引5至11，共7位）
+            const searchB = qrText.substring(5, 12);
+            // 第13位至第19位（索引12至18，共7位）
+            const searchG = qrText.substring(12, 19);
+            // 第20位至末尾（索引19开始）
+            const searchN = qrText.substring(19);
+
+            if (!searchB || !searchG || !searchN) {
+                return {
+                    success: false,
+                    error: '无法从二维码中提取完整的验证信息，请检查二维码格式。',
+                    searchB: searchB || '',
+                    searchG: searchG || '',
+                    searchN: searchN || '',
+                };
+            }
+
+            return {
+                success: true,
+                searchB: searchB,
+                searchG: searchG,
+                searchN: searchN,
+                error: '',
+            };
+        }
+
+        function matchQRToTable(analysisResult) {
+            const { searchB, searchG, searchN } = analysisResult;
+            const matches = [];
+
+            APP_STATE.tableData.forEach((row, idx) => {
+                const bVal = String(row['B'] || '').trim();
+                const gVal = String(row['G'] || '').trim();
+                const nVal = String(row['N'] || '').trim();
+
+                // B列精确匹配
+                if (bVal === searchB) {
+                    const gMatch = (gVal === searchG);
+                    const nMatch = (nVal === searchN);
+                    const allMatch = gMatch && nMatch;
+
+                    matches.push({
+                        rowIndex: idx,
+                        bMatch: true,
+                        gMatch: gMatch,
+                        nMatch: nMatch,
+                        allMatch: allMatch,
+                        rowData: row,
+                        bVal: bVal,
+                        gVal: gVal,
+                        nVal: nVal,
+                    });
+                }
+            });
+
+            return matches;
+        }
+
+        function processScanResult(qrText) {
+            // 防止重复处理同一结果
+            if (APP_STATE.currentScanResult === qrText && APP_STATE.isScanning) {
+                // 同一个二维码在短时间内重复扫描，忽略
+                return;
+            }
+            APP_STATE.currentScanResult = qrText;
+
+            const analysis = analyzeQRCode(qrText);
+
+            if (!analysis.success) {
+                showResultToast('❌ ' + analysis.error, 'error');
+                playErrorSound();
+                addScanLog(qrText, false, analysis.error);
+                // 短暂暂停扫描以防止连续错误
+                pauseScanBriefly();
+                return;
+            }
+
+            const matches = matchQRToTable(analysis);
+
+            if (matches.length === 0) {
+                const msg = '未找到B列匹配的配件（搜索值：' + analysis.searchB + '）';
+                showResultToast('⚠️ ' + msg, 'error');
+                playErrorSound();
+                addScanLog(qrText, false, msg);
+                pauseScanBriefly();
+                return;
+            }
+
+            // 检查是否有完全匹配的
+            const fullMatches = matches.filter(m => m.allMatch);
+            const partialMatches = matches.filter(m => !m.allMatch);
+
+            if (fullMatches.length > 0) {
+                // 有完全匹配的，标记为"通过"
+                let updatedCount = 0;
+                fullMatches.forEach(m => {
+                    const row = m.rowData;
+                    if (row.T !== '通过') {
+                        row.T = '通过';
+                        updatedCount++;
+                    }
+                });
+
+                if (updatedCount > 0) {
+                    recalcPassedCount();
+                    saveToLocalStorage();
+                    updateStats();
+                    renderTable();
+                    const msg = '✅ 盘点通过！' + (updatedCount > 1 ? '（' + updatedCount + '行已标记）' : '');
+                    showResultToast(msg, 'success');
+                    playSuccessSound();
+                    addScanLog(qrText, true,
+                        '通过 - B列匹配' + updatedCount + '行，G列和N列均验证通过');
+                } else {
+                    const msg = 'ℹ️ 该配件已通过盘点，无需重复扫描';
+                    showResultToast(msg, 'info');
+                    playClickSound();
+                    addScanLog(qrText, true, '已通过（重复扫描）');
+                }
+            } else if (partialMatches.length > 0) {
+                // B列匹配但G或N不匹配
+                const details = partialMatches.map(m => {
+                    const issues = [];
+                    if (!m.gMatch) issues.push('G列不匹配(期望:' + m.searchG + ',实际:' + m.gVal + ')');
+                    if (!m.nMatch) issues.push('N列不匹配(期望:' + m.searchN + ',实际:' + m.nVal + ')');
+                    return issues.join('；');
+                }).join(' | ');
+                const msg = '⚠️ B列匹配但验证未完全通过：' + details;
+                showResultToast(msg, 'error');
+                playErrorSound();
+                addScanLog(qrText, false, msg);
+            }
+
+            // 短暂暂停扫描
+            pauseScanBriefly();
+        }
+
+        function pauseScanBriefly() {
+            // 在连续扫描模式下，短暂延迟以避免重复处理
+            if (APP_STATE.isScanning && APP_STATE.html5QrCode) {
+                // 不清除currentScanResult，让后续帧能重新检测
+                setTimeout(() => {
+                    APP_STATE.currentScanResult = null;
+                }, 1500);
+            } else {
+                APP_STATE.currentScanResult = null;
+            }
+        }
+
+        function addScanLog(qrText, isSuccess, detail) {
+            const logEntry = {
+                time: new Date().toLocaleString('zh-CN', { hour12: false }),
+                qrText: qrText.length > 50 ? qrText.substring(0, 50) + '...' : qrText,
+                fullQrText: qrText,
+                isSuccess: isSuccess,
+                detail: detail,
+            };
+            APP_STATE.scanLog.unshift(logEntry);
+            // 最多保留100条
+            if (APP_STATE.scanLog.length > 100) {
+                APP_STATE.scanLog = APP_STATE.scanLog.slice(0, 100);
+            }
+            saveToLocalStorage();
+            renderScanLog();
+        }
+
+        // ============ UI更新 ============
+        function updateStats() {
+            const total = APP_STATE.totalRows;
+            const passed = APP_STATE.passedCount;
+            const remaining = total - passed;
+            dom.statTotal.textContent = total;
+            dom.statPassed.textContent = passed;
+            dom.statRemaining.textContent = Math.max(0, remaining);
+
+            // 动态颜色
+            if (remaining === 0 && total > 0) {
+                dom.statRemaining.style.color = '#0d904f';
+            } else if (remaining > 0) {
+                dom.statRemaining.style.color = '#e6a817';
+            }
+        }
+
+        function renderTable() {
+            if (APP_STATE.tableData.length === 0) {
+                dom.tableContainer.innerHTML = '<div class="no-data">暂无数据，请先上传Excel文件</div>';
+                return;
+            }
+
+            const headers = APP_STATE.headers;
+            const dataRows = APP_STATE.tableData;
+
+            // 构建表格HTML
+            let html = '<table><thead><tr><th>#</th>';
+
+            // 渲染所有列的表头，特别标识B、G、N、T列
+            const specialCols = { 'B': 'col-b', 'G': 'col-g', 'N': 'col-n', 'T': 'col-t' };
+            const maxCols = Math.max(headers.length, 20); // 至少到T列
+
+            for (let i = 0; i < maxCols; i++) {
+                const colLetter = indexToColLetter(i);
+                const headerName = i < headers.length ? (headers[i] || colLetter) : colLetter;
+                const cls = specialCols[colLetter] || '';
+                html += `<th class="${cls}" title="${colLetter}列">${headerName}</th>`;
+            }
+            html += '</tr></thead><tbody>';
+
+            dataRows.forEach((row, rowIdx) => {
+                const isPassed = row.T === '通过';
+                const rowClass = isPassed ? 'row-passed' : '';
+                html += `<tr class="${rowClass}">`;
+                html += `<td>${rowIdx + 1}</td>`;
+                for (let i = 0; i < maxCols; i++) {
+                    const colLetter = indexToColLetter(i);
+                    const cellValue = row[colLetter] !== undefined ? row[colLetter] : '';
+                    const cls = specialCols[colLetter] || '';
+                    let displayValue = cellValue;
+                    // T列特殊处理
+                    if (colLetter === 'T') {
+                        if (cellValue === '通过') {
+                            displayValue = '<span class="badge-pass">通过</span>';
+                        } else if (!cellValue) {
+                            displayValue = '<span class="badge-pending">待盘点</span>';
+                        } else {
+                            displayValue = cellValue;
+                        }
+                    }
+                    html += `<td class="${cls}">${displayValue}</td>`;
+                }
+                html += '</tr>';
+            });
+
+            html += '</tbody></table>';
+            dom.tableContainer.innerHTML = html;
+        }
+
+        function renderScanLog() {
+            if (APP_STATE.scanLog.length === 0) {
+                dom.logList.innerHTML = '<li style="color:#999;justify-content:center;">暂无扫描记录</li>';
+                return;
+            }
+            let html = '';
+            APP_STATE.scanLog.forEach(log => {
+                const dotClass = log.isSuccess ? 'ok' : 'fail';
+                html += `
+                    <li>
+                        <span class="log-dot ${dotClass}"></span>
+                        <span class="log-time">${log.time}</span>
+                        <span class="log-detail">${log.detail}</span>
+                        <span style="font-size:10px;color:#999;">${log.qrText}</span>
+                    </li>
+                `;
+            });
+            dom.logList.innerHTML = html;
+        }
+
+        function updateAllUI() {
+            updateStats();
+            renderTable();
+            renderScanLog();
+            updateUploadUI();
+        }
+
+        function updateUploadUI() {
+            if (APP_STATE.fileName && APP_STATE.totalRows > 0) {
+                dom.uploadZone.classList.add('has-file');
+                dom.uploadStatus.textContent = '已加载';
+                dom.fileInfo.style.display = 'flex';
+                dom.fileName.textContent = APP_STATE.fileName;
+                dom.rowCount.textContent = APP_STATE.totalRows;
+            } else {
+                dom.uploadZone.classList.remove('has-file');
+                dom.uploadStatus.textContent = '请上传Excel文件';
+                dom.fileInfo.style.display = 'none';
+            }
+        }
+
+        // ============ 扫描器管理 ============
+        async function startScanner() {
+            if (APP_STATE.tableData.length === 0) {
+                showGlobalToast('⚠️ 请先上传Excel表格再开始扫描');
+                return;
+            }
+
+            if (APP_STATE.isScanning) return;
+
+            dom.scannerModal.classList.add('active');
+            dom.btnScanFab.classList.add('scanning');
+            dom.scanFabLabel.textContent = '扫描中...点击关闭';
+            dom.scannerHint.textContent = '将二维码对准框内 📷';
+            APP_STATE.currentScanResult = null;
+
+            try {
+                // 初始化html5-qrcode
+                if (!APP_STATE.html5QrCode) {
+                    APP_STATE.html5QrCode = new Html5Qrcode('qr-reader');
+                }
+
+                const config = {
+                    fps: 10,
+                    qrbox: { width: 240, height: 240 },
+                    aspectRatio: 1,
+                    // 视频约束 - 优化对焦
+                    videoConstraints: {
+                        facingMode: 'environment', // 后置摄像头
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                    },
+                };
+
+                await APP_STATE.html5QrCode.start({ facingMode: 'environment' },
+                    config,
+                    onScanSuccess,
+                    onScanFailure
+                );
+
+                APP_STATE.isScanning = true;
+
+                // 尝试设置对焦模式（部分浏览器支持）
+                trySetFocusMode();
+
+            } catch (err) {
+                console.error('摄像头启动失败:', err);
+                APP_STATE.isScanning = false;
+                dom.scannerModal.classList.remove('active');
+                dom.btnScanFab.classList.remove('scanning');
+                dom.scanFabLabel.textContent = '点击开始扫描';
+                let errMsg = '无法启动摄像头';
+                if (err.message && err.message.includes('NotAllowed')) {
+                    errMsg = '摄像头权限被拒绝，请在浏览器设置中允许访问摄像头';
+                } else if (err.message && err.message.includes('NotFound')) {
+                    errMsg = '未找到摄像头设备';
+                } else if (err.message) {
+                    errMsg = '摄像头错误：' + err.message;
+                }
+                showResultToast('❌ ' + errMsg, 'error');
+                playErrorSound();
+            }
+        }
+
+        function trySetFocusMode() {
+            // 尝试通过video元素设置对焦模式
+            setTimeout(() => {
+                try {
+                    const videoEl = document.querySelector('#qr-reader video');
+                    if (videoEl && videoEl.srcObject) {
+                        const tracks = videoEl.srcObject.getVideoTracks();
+                        if (tracks.length > 0) {
+                            const track = tracks[0];
+                            const capabilities = track.getCapabilities ? track.getCapabilities() : {};
+                            // 检查是否支持连续对焦
+                            if (capabilities.focusMode && capabilities.focusMode.includes('continuous')) {
+                                track.applyConstraints({
+                                    advanced: [{ focusMode: 'continuous' }]
+                                }).then(() => {
+                                    console.log('✅ 已设置连续对焦模式');
+                                }).catch(() => {
+                                    // 静默处理
+                                });
+                            }
+                            // 尝试设置白平衡
+                            if (capabilities.whiteBalanceMode && capabilities.whiteBalanceMode.includes(
+                                'continuous')) {
+                                track.applyConstraints({
+                                    advanced: [{ whiteBalanceMode: 'continuous' }]
+                                }).catch(() => {});
+                            }
+                        }
+                    }
+                } catch (e) {
+                    // 静默处理
+                }
+            }, 800);
+        }
+
+        function onScanSuccess(decodedText, decodedResult) {
+            // 处理扫描结果
+            if (decodedText) {
+                processScanResult(decodedText.trim());
+            }
+        }
+
+        function onScanFailure(error) {
+            // 扫描失败是正常的（每帧都在尝试），不处理
+            // 仅在控制台记录严重错误
+            if (error && error.message && error.message.includes('fatal')) {
+                console.warn('扫描器错误:', error.message);
+            }
+        }
+
+        async function stopScanner() {
+            APP_STATE.isScanning = false;
+            dom.scannerModal.classList.remove('active');
+            dom.btnScanFab.classList.remove('scanning');
+            dom.scanFabLabel.textContent = '点击开始扫描';
+            APP_STATE.currentScanResult = null;
+
+            if (APP_STATE.html5QrCode) {
+                try {
+                    await APP_STATE.html5QrCode.stop();
+                } catch (e) {
+                    // 忽略停止时的错误
+                }
+            }
+
+            // 清理video tracks以释放摄像头
+            try {
+                const videoEl = document.querySelector('#qr-reader video');
+                if (videoEl && videoEl.srcObject) {
+                    const tracks = videoEl.srcObject.getVideoTracks();
+                    tracks.forEach(track => track.stop());
+                    videoEl.srcObject = null;
+                }
+            } catch (e) { /* ignore */ }
+        }
+
+        async function toggleScanner() {
+            if (APP_STATE.isScanning) {
+                await stopScanner();
+            } else {
+                await startScanner();
+            }
+        }
+
+        // ============ 数据导出导入 ============
+        function exportData() {
+            if (APP_STATE.tableData.length === 0) {
+                showGlobalToast('⚠️ 没有数据可导出');
+                return;
+            }
+            try {
+                recalcPassedCount();
+                saveToLocalStorage();
+                const exportObj = {
+                    tableData: APP_STATE.tableData,
+                    headers: APP_STATE.headers,
+                    fileName: APP_STATE.fileName,
+                    totalRows: APP_STATE.totalRows,
+                    passedCount: APP_STATE.passedCount,
+                    scanLog: APP_STATE.scanLog,
+                    exportedAt: new Date().toISOString(),
+                    appVersion: '2.0',
+                    description: '配件盘点工具数据导出 - 可保存到云盘用于备份和跨设备同步',
+                };
+                const jsonStr = JSON.stringify(exportObj, null, 2);
+                const blob = new Blob([jsonStr], { type: 'application/json;charset=UTF-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                const timestamp = new Date().toISOString().replace(/[:.]/g, '-').substring(0, 19);
+                a.download = `配件盘点数据_${timestamp}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showResultToast('💾 数据已导出！可保存到云盘', 'success');
+                playSuccessSound();
+            } catch (e) {
+                showResultToast('❌ 导出失败：' + e.message, 'error');
+                playErrorSound();
+            }
+        }
+
+        function importData(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const data = JSON.parse(e.target.result);
+                        if (!data.tableData || !Array.isArray(data.tableData)) {
+                            reject(new Error('数据格式不正确，缺少表格数据'));
+                            return;
+                        }
+                        if (data.tableData.length === 0) {
+                            reject(new Error('导入的数据为空'));
+                            return;
+                        }
+                        resolve(data);
+                    } catch (err) {
+                        reject(new Error('JSON解析失败：' + err.message));
+                    }
+                };
+                reader.onerror = function() {
+                    reject(new Error('文件读取失败'));
+                };
+                reader.readAsText(file, 'UTF-8');
+            });
+        }
+
+        async function handleImportFile(file) {
+            try {
+                const data = await importData(file);
+                // 确认覆盖
+                const confirmMsg = '即将导入数据：\n' +
+                    '文件名：' + (data.fileName || '未知') + '\n' +
+                    '数据行数：' + (data.totalRows || data.tableData.length) + '\n' +
+                    '已通过：' + (data.passedCount || 0) + '\n' +
+                    '导出时间：' + (data.exportedAt || '未知') + '\n\n' +
+                    '导入将覆盖当前数据，是否继续？';
+                if (!confirm(confirmMsg)) return;
+
+                APP_STATE.tableData = data.tableData;
+                APP_STATE.headers = data.headers || [];
+                APP_STATE.fileName = data.fileName || '导入的数据';
+                APP_STATE.totalRows = data.totalRows || data.tableData.length;
+                APP_STATE.passedCount = data.passedCount || 0;
+                APP_STATE.scanLog = data.scanLog || [];
+                recalcPassedCount();
+                saveToLocalStorage();
+                updateAllUI();
+                showResultToast('✅ 数据导入成功！共' + APP_STATE.totalRows + '行', 'success');
+                playSuccessSound();
+            } catch (err) {
+                showResultToast('❌ 导入失败：' + err.message, 'error');
+                playErrorSound();
+            }
+        }
+
+        function resetAllData() {
+            if (!confirm('确定要重置全部数据吗？此操作将清除表格数据、盘点进度和扫描日志。\n\n（云端备份的JSON文件不受影响）')) {
+                return;
+            }
+            APP_STATE.tableData = [];
+            APP_STATE.headers = [];
+            APP_STATE.fileName = '';
+            APP_STATE.totalRows = 0;
+            APP_STATE.passedCount = 0;
+            APP_STATE.scanLog = [];
+            APP_STATE.currentScanResult = null;
+            clearLocalStorage();
+            updateAllUI();
+            dom.fileInput.value = '';
+            dom.manualQRInput.value = '';
+            dom.uploadZone.classList.remove('has-file');
+            dom.fileInfo.style.display = 'none';
+            dom.tableContainer.innerHTML = '<div class="no-data">暂无数据，请先上传Excel文件</div>';
+            dom.logList.innerHTML = '<li style="color:#999;justify-content:center;">暂无扫描记录</li>';
+            updateStats();
+            showGlobalToast('🗑️ 数据已重置');
+            playClickSound();
+        }
+
+        // ============ 事件绑定 ============
+        function bindEvents() {
+            // 文件上传
+            dom.fileInput.addEventListener('change', async function(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+                playClickSound();
+                // 检查是否已有数据
+                if (APP_STATE.tableData.length > 0) {
+                    if (!confirm('已存在盘点数据，上传新文件将覆盖现有数据和盘点进度。\n\n建议先导出备份。是否继续？')) {
+                        dom.fileInput.value = '';
+                        return;
+                    }
+                }
+                try {
+                    showGlobalToast('⏳ 正在解析文件...');
+                    const result = await parseExcelFile(file);
+                    APP_STATE.tableData = result.rows;
+                    APP_STATE.headers = result.headers;
+                    APP_STATE.fileName = result.fileName;
+                    APP_STATE.totalRows = result.rows.length;
+                    APP_STATE.passedCount = 0;
+                    APP_STATE.scanLog = [];
+                    APP_STATE.currentScanResult = null;
+                    recalcPassedCount();
+                    saveToLocalStorage();
+                    updateAllUI();
+                    showResultToast('✅ 文件加载成功！共' + result.rows.length + '行配件数据', 'success');
+                    playSuccessSound();
+                } catch (err) {
+                    showResultToast('❌ ' + err.message, 'error');
+                    playErrorSound();
+                }
+                dom.fileInput.value = '';
+            });
+
+            // 移除文件
+            dom.btnRemoveFile.addEventListener('click', function() {
+                if (APP_STATE.passedCount > 0) {
+                    if (!confirm('已有一部分盘点结果，移除文件将清除所有数据。确定移除吗？')) return;
+                }
+                APP_STATE.tableData = [];
+                APP_STATE.headers = [];
+                APP_STATE.fileName = '';
+                APP_STATE.totalRows = 0;
+                APP_STATE.passedCount = 0;
+                APP_STATE.scanLog = [];
+                APP_STATE.currentScanResult = null;
+                clearLocalStorage();
+                updateAllUI();
+                dom.fileInput.value = '';
+                dom.tableContainer.innerHTML = '<div class="no-data">暂无数据，请先上传Excel文件</div>';
+                dom.logList.innerHTML = '<li style="color:#999;justify-content:center;">暂无扫描记录</li>';
+                updateStats();
+                showGlobalToast('文件已移除');
+                playClickSound();
+            });
+
+            // 扫描按钮
+            dom.btnScanFab.addEventListener('click', function() {
+                playClickSound();
+                toggleScanner();
+            });
+
+            // 关闭扫描器
+            dom.btnScannerClose.addEventListener('click', async function() {
+                playClickSound();
+                await stopScanner();
+            });
+
+            // 手动输入提交
+            dom.btnManualSubmit.addEventListener('click', function() {
+                const qrText = dom.manualQRInput.value.trim();
+                if (!qrText) {
+                    showGlobalToast('⚠️ 请输入二维码内容');
+                    return;
+                }
+                playClickSound();
+                APP_STATE.currentScanResult = null; // 手动输入允许重复处理
+                processScanResult(qrText);
+                dom.manualQRInput.value = '';
+            });
+
+            // 手动输入框回车键
+            dom.manualQRInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    dom.btnManualSubmit.click();
+                }
+            });
+
+            // 导出按钮
+            dom.btnExport.addEventListener('click', function() {
+                playClickSound();
+                exportData();
+            });
+
+            // 导入按钮
+            dom.btnImport.addEventListener('click', function() {
+                playClickSound();
+                dom.importFileInput.click();
+            });
+            dom.importFileInput.addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+                handleImportFile(file);
+                dom.importFileInput.value = '';
+            });
+
+            // 重置按钮
+            dom.btnResetAll.addEventListener('click', function() {
+                playClickSound();
+                resetAllData();
+            });
+
+            // 清空日志
+            dom.btnClearLog.addEventListener('click', function() {
+                playClickSound();
+                APP_STATE.scanLog = [];
+                saveToLocalStorage();
+                renderScanLog();
+                showGlobalToast('日志已清空');
+            });
+
+            // 云端存储说明
+            dom.btnCloudInfo.addEventListener('click', function() {
+                playClickSound();
+                showCloudInfo();
+            });
+
+            // 刷新统计
+            dom.btnRefreshStats.addEventListener('click', function() {
+                playClickSound();
+                recalcPassedCount();
+                saveToLocalStorage();
+                updateAllUI();
+                showGlobalToast('🔄 统计已刷新');
+            });
+
+            // 上传区域点击（移动端优化）
+            dom.uploadZone.addEventListener('click', function(e) {
+                if (e.target !== dom.fileInput) {
+                    dom.fileInput.click();
+                }
+            });
+
+            // 页面关闭前保存
+            window.addEventListener('beforeunload', function() {
+                if (APP_STATE.tableData.length > 0) {
+                    recalcPassedCount();
+                    saveToLocalStorage();
+                }
+            });
+
+            // 页面可见性变化时保存
+            document.addEventListener('visibilitychange', function() {
+                if (document.hidden && APP_STATE.tableData.length > 0) {
+                    recalcPassedCount();
+                    saveToLocalStorage();
+                }
+            });
+
+            // 处理浏览器后退/前进
+            window.addEventListener('pageshow', function(event) {
+                if (event.persisted) {
+                    // 从缓存恢复，尝试重新加载数据
+                    if (loadFromLocalStorage()) {
+                        updateAllUI();
+                    }
+                }
+            });
+
+            // 全局错误处理 - 防止未捕获的Promise错误
+            window.addEventListener('unhandledrejection', function(event) {
+                console.warn('未处理的Promise拒绝:', event.reason);
+                if (APP_STATE.isScanning) {
+                    // 扫描器相关错误，尝试恢复
+                    stopScanner().catch(() => {});
+                }
+            });
+        }
+
+        // ============ 初始化 ============
+        async function init() {
+            // 尝试从本地存储恢复数据
+            const restored = loadFromLocalStorage();
+            if (restored) {
+                console.log('✅ 已从本地存储恢复数据：' + APP_STATE.fileName + '，共' + APP_STATE.totalRows + '行');
+                updateAllUI();
+                showGlobalToast('📂 已恢复上次的盘点数据（' + APP_STATE.totalRows + '行）', 2000);
+            } else {
+                updateStats();
+                renderTable();
+                renderScanLog();
+                updateUploadUI();
+            }
+
+            // 绑定事件
+            bindEvents();
+
+            // 预初始化音频上下文（需要用户交互后才能使用，这里只是创建）
+            try {
+                ensureAudioCtx();
+            } catch (e) { /* ignore */ }
+
+            console.log('📦 配件盘点工具已就绪');
+            console.log('  - 支持Excel上传（.xlsx/.xls）');
+            console.log('  - 二维码扫描盘点');
+            console.log('  - 自动本地存储 + JSON导出导入实现云端备份');
+            console.log('  - 扫描规则：第6-12位→B列 | 第13-19位→G列 | 第20位起→N列');
+            console.log('  - 三项匹配后在T列备注"通过"');
+        }
+
+        // 启动应用
+        document.addEventListener('DOMContentLoaded', init);
+
+        // ============ 服务工作者注册（用于PWA缓存，可选） ============
+        // 如果需要离线使用，可以取消下面的注释并配置service worker
+        /*
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js').catch(() => {});
+            });
+        }
+        */
+
+        console.log('%c配件盘点工具 v2.0%c已加载',
+            'font-size:16px;font-weight:bold;color:#1a73e8;',
+            'font-size:12px;color:#666;');
+        console.log('%c💡 提示：数据自动保存在浏览器中，建议定期导出JSON文件备份到云盘。',
+            'font-size:12px;color:#0d904f;');
+    </script>
+</body>
+</html>
